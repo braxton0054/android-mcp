@@ -1,0 +1,141 @@
+{
+  "entities": {
+    "DeviceRegistration": {
+      "title": "DeviceRegistration",
+      "description": "Registered Android device owned by the signed-in user with agent access state, optional FCM token, Worker URL, and per-tool switches.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "deviceModel": { "type": "string", "description": "Device model name." },
+        "manufacturer": { "type": "string", "description": "Device manufacturer." },
+        "androidVersion": { "type": "string", "description": "Android OS release version." },
+        "sdkInt": { "type": "integer", "description": "Android SDK API level." },
+        "fcmToken": { "type": "string", "description": "Optional FCM registration token." },
+        "accessEnabled": { "type": "boolean", "description": "Master switch enabling or disabling AI agent access." },
+        "workerUrl": { "type": "string", "description": "Optional Cloudflare Worker base URL." },
+        "toolSwitches": { "type": "object", "description": "Map of tool name to enabled boolean (default false)." },
+        "lastSeenAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last heartbeat." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Immutable creation server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update server timestamp." }
+      },
+      "required": ["userId", "deviceModel", "manufacturer", "androidVersion", "sdkInt", "accessEnabled", "toolSwitches", "lastSeenAt", "createdAt", "updatedAt"]
+    },
+    "ApiKeyRecord": {
+      "title": "ApiKeyRecord",
+      "description": "Hashed API key metadata for an individual AI agent. Raw bearer keys are never stored.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "name": { "type": "string", "description": "Human-friendly agent key label." },
+        "keyPrefix": { "type": "string", "description": "Non-secret prefix shown in UI for identification." },
+        "keyHash": { "type": "string", "description": "SHA-256 hex digest of the raw API key." },
+        "allowedTools": { "type": "array", "description": "Bounded allowlist of MCP tool names this key may invoke." },
+        "revoked": { "type": "boolean", "description": "True once revoked; irreversible." },
+        "expiresAt": { "type": "string", "format": "date-time", "description": "Expiry timestamp." },
+        "lastUsedAt": { "type": "string", "format": "date-time", "description": "Optional server timestamp of last authorized call." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Immutable creation server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update server timestamp." }
+      },
+      "required": ["userId", "name", "keyPrefix", "keyHash", "allowedTools", "revoked", "expiresAt", "createdAt", "updatedAt"]
+    },
+    "McpCommand": {
+      "title": "McpCommand",
+      "description": "Short-lived command written by the Worker for once-only execution on the registered phone.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "deviceId": { "type": "string", "description": "Target registered device ID." },
+        "keyId": { "type": "string", "description": "ID of the agent API key." },
+        "keyName": { "type": "string", "description": "Display label of the agent key." },
+        "tool": { "type": "string", "description": "MCP tool name." },
+        "args": { "type": "object", "description": "Validated tool arguments." },
+        "status": { "type": "string", "enum": ["PENDING", "RUNNING", "AWAITING_APPROVAL", "COMPLETED", "FAILED", "DENIED", "EXPIRED", "CANCELLED"], "description": "Command execution lifecycle status." },
+        "errorCode": { "type": "string", "description": "Optional failure code." },
+        "errorMessage": { "type": "string", "description": "Optional non-sensitive error message." },
+        "claimedAt": { "type": "string", "format": "date-time", "description": "Optional server timestamp when claimed for once-only execution." },
+        "expiresAt": { "type": "string", "format": "date-time", "description": "Command expiry timestamp." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Immutable creation server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update server timestamp." }
+      },
+      "required": ["userId", "deviceId", "keyId", "keyName", "tool", "args", "status", "expiresAt", "createdAt", "updatedAt"]
+    },
+    "CommandResult": {
+      "title": "CommandResult",
+      "description": "Ephemeral result written by the phone and deleted by the Worker on delivery or after 10 minutes.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "commandId": { "type": "string", "description": "Associated command ID." },
+        "tool": { "type": "string", "description": "MCP tool name." },
+        "ok": { "type": "boolean", "description": "True if tool execution succeeded." },
+        "data": { "type": "object", "description": "Structured tool result map." },
+        "errorCode": { "type": "string", "description": "Optional error code." },
+        "errorMessage": { "type": "string", "description": "Optional error message." },
+        "expiresAt": { "type": "string", "format": "date-time", "description": "TTL expiry timestamp (10 minutes from creation)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Immutable creation server timestamp." }
+      },
+      "required": ["userId", "commandId", "tool", "ok", "expiresAt", "createdAt"]
+    },
+    "ActivityLogEntry": {
+      "title": "ActivityLogEntry",
+      "description": "Append-only audit entry recording time, key name, tool, and outcome. Never stores message contents or keys.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "keyName": { "type": "string", "description": "Agent key display name." },
+        "tool": { "type": "string", "description": "MCP tool name." },
+        "outcome": { "type": "string", "enum": ["SUCCESS", "DENIED", "ERROR", "EXPIRED", "CANCELLED"], "description": "Execution outcome." },
+        "detail": { "type": "string", "description": "Short non-sensitive summary." },
+        "isoTimestamp": { "type": "string", "description": "ISO 8601 UTC timestamp string." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Immutable creation server timestamp." }
+      },
+      "required": ["userId", "keyName", "tool", "outcome", "detail", "isoTimestamp", "createdAt"]
+    },
+    "ApprovalRequest": {
+      "title": "ApprovalRequest",
+      "description": "Explicit user approval request for a sensitive MCP tool call. Auto-denies after 60 seconds.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "commandId": { "type": "string", "description": "Associated MCP command ID." },
+        "keyId": { "type": "string", "description": "Requesting API key ID." },
+        "keyName": { "type": "string", "description": "Requesting agent key label." },
+        "tool": { "type": "string", "description": "Sensitive tool name." },
+        "summary": { "type": "string", "description": "Exact human-readable description of what will happen." },
+        "details": { "type": "object", "description": "Key-value preview of exact parameters (recipient, text, file, etc.)." },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "DENIED", "EXPIRED"], "description": "Approval decision state; terminal states are locked." },
+        "decidedAt": { "type": "string", "format": "date-time", "description": "Optional server timestamp when user decided or timed out." },
+        "expiresAt": { "type": "string", "format": "date-time", "description": "60-second expiry timestamp after which approval is denied." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Immutable creation server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update server timestamp." }
+      },
+      "required": ["userId", "commandId", "keyId", "keyName", "tool", "summary", "details", "status", "expiresAt", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/DeviceRegistration" },
+      "description": "Registered phones owned by the user."
+    },
+    "/users/{userId}/apiKeys/{keyId}": {
+      "schema": { "$ref": "#/entities/ApiKeyRecord" },
+      "description": "Hashed agent API keys managed via Worker endpoints; revocable by owner."
+    },
+    "/users/{userId}/commands/{commandId}": {
+      "schema": { "$ref": "#/entities/McpCommand" },
+      "description": "Pending and active MCP commands dispatched by the Worker."
+    },
+    "/users/{userId}/commandResults/{commandId}": {
+      "schema": { "$ref": "#/entities/CommandResult" },
+      "description": "Ephemeral command results deleted after delivery or 10-minute TTL."
+    },
+    "/users/{userId}/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLogEntry" },
+      "description": "Append-only non-sensitive audit log of agent requests."
+    },
+    "/users/{userId}/approvals/{approvalId}": {
+      "schema": { "$ref": "#/entities/ApprovalRequest" },
+      "description": "Pending and decided approval requests for sensitive MCP tools (60-second timeout)."
+    }
+  }
+}

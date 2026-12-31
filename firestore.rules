@@ -1,0 +1,283 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: default deny everything (including serverSecurity collection used only by Worker service account)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidPastOrNowTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidFutureOrNowTimestamp(ts) {
+      return ts is timestamp;
+    }
+
+    function isTerminalCommandStatus(status) {
+      return status in ['COMPLETED', 'FAILED', 'DENIED', 'EXPIRED', 'CANCELLED'];
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+    function isValidDevice(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.deviceModel is string && data.deviceModel.size() >= 1 && data.deviceModel.size() <= 120 &&
+        data.manufacturer is string && data.manufacturer.size() >= 1 && data.manufacturer.size() <= 80 &&
+        data.androidVersion is string && data.androidVersion.size() >= 1 && data.androidVersion.size() <= 40 &&
+        data.sdkInt is int && data.sdkInt >= 24 && data.sdkInt <= 100 &&
+        (!('fcmToken' in data) || (data.fcmToken is string && data.fcmToken.size() <= 512)) &&
+        data.accessEnabled is bool &&
+        (!('workerUrl' in data) || (data.workerUrl is string && data.workerUrl.size() <= 300)) &&
+        data.toolSwitches is map && data.toolSwitches.size() <= 64 &&
+        isValidPastOrNowTimestamp(data.lastSeenAt) &&
+        isValidPastOrNowTimestamp(data.createdAt) &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidApiKey(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+        data.keyPrefix is string && data.keyPrefix.size() >= 6 && data.keyPrefix.size() <= 20 &&
+        data.keyHash is string && data.keyHash.size() == 64 && data.keyHash.matches('^[a-f0-9]{64}$') &&
+        data.allowedTools is list && data.allowedTools.size() <= 50 &&
+        (data.allowedTools.size() == 0 || data.allowedTools[0] is string) &&
+        data.revoked is bool &&
+        isValidFutureOrNowTimestamp(data.expiresAt) &&
+        (!('lastUsedAt' in data) || isValidPastOrNowTimestamp(data.lastUsedAt)) &&
+        isValidPastOrNowTimestamp(data.createdAt) &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidCommand(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.deviceId is string && isValidId(data.deviceId) &&
+        data.keyId is string && isValidId(data.keyId) &&
+        data.keyName is string && data.keyName.size() >= 1 && data.keyName.size() <= 60 &&
+        data.tool is string && data.tool.size() >= 1 && data.tool.size() <= 64 &&
+        data.args is map && data.args.size() <= 40 &&
+        data.status in ['PENDING', 'RUNNING', 'AWAITING_APPROVAL', 'COMPLETED', 'FAILED', 'DENIED', 'EXPIRED', 'CANCELLED'] &&
+        (!('errorCode' in data) || (data.errorCode is string && data.errorCode.size() <= 64)) &&
+        (!('errorMessage' in data) || (data.errorMessage is string && data.errorMessage.size() <= 300)) &&
+        (!('claimedAt' in data) || isValidPastOrNowTimestamp(data.claimedAt)) &&
+        isValidFutureOrNowTimestamp(data.expiresAt) &&
+        isValidPastOrNowTimestamp(data.createdAt) &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidCommandResult(data, userId, commandId) {
+      return data.userId is string && data.userId == userId &&
+        data.commandId is string && data.commandId == commandId &&
+        data.tool is string && data.tool.size() >= 1 && data.tool.size() <= 64 &&
+        data.ok is bool &&
+        (!('data' in data) || (data.data is map && data.data.size() <= 64)) &&
+        (!('errorCode' in data) || (data.errorCode is string && data.errorCode.size() <= 64)) &&
+        (!('errorMessage' in data) || (data.errorMessage is string && data.errorMessage.size() <= 300)) &&
+        isValidFutureOrNowTimestamp(data.expiresAt) &&
+        isValidPastOrNowTimestamp(data.createdAt);
+    }
+
+    function isValidActivityLog(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.keyName is string && data.keyName.size() >= 1 && data.keyName.size() <= 60 &&
+        data.tool is string && data.tool.size() >= 1 && data.tool.size() <= 64 &&
+        data.outcome in ['SUCCESS', 'DENIED', 'ERROR', 'EXPIRED', 'CANCELLED'] &&
+        data.detail is string && data.detail.size() >= 1 && data.detail.size() <= 160 &&
+        data.isoTimestamp is string && data.isoTimestamp.size() >= 20 && data.isoTimestamp.size() <= 40 &&
+        isValidPastOrNowTimestamp(data.createdAt);
+    }
+
+    function isValidApproval(data, userId, approvalId) {
+      return data.userId is string && data.userId == userId &&
+        data.commandId is string && data.commandId == approvalId &&
+        data.keyId is string && isValidId(data.keyId) &&
+        data.keyName is string && data.keyName.size() >= 1 && data.keyName.size() <= 60 &&
+        data.tool is string && data.tool.size() >= 1 && data.tool.size() <= 64 &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 300 &&
+        data.details is map && data.details.size() <= 20 &&
+        data.status in ['PENDING', 'APPROVED', 'DENIED', 'EXPIRED'] &&
+        (!('decidedAt' in data) || isValidPastOrNowTimestamp(data.decidedAt)) &&
+        isValidFutureOrNowTimestamp(data.expiresAt) &&
+        isValidPastOrNowTimestamp(data.createdAt) &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    // --- USER-SCOPED COLLECTIONS ---
+    match /users/{userId} {
+      // No arbitrary profile documents required yet; deny direct writes.
+      allow read, write: if false;
+
+      // 1. Registered devices
+      match /devices/{deviceId} {
+        allow get: if isOwner(userId) && isValidId(deviceId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(deviceId) &&
+          incoming().keys().hasAll(['userId', 'deviceModel', 'manufacturer', 'androidVersion', 'sdkInt', 'accessEnabled', 'toolSwitches', 'lastSeenAt', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'deviceModel', 'manufacturer', 'androidVersion', 'sdkInt', 'fcmToken', 'accessEnabled', 'workerUrl', 'toolSwitches', 'lastSeenAt', 'createdAt', 'updatedAt']) &&
+          isValidDevice(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(deviceId) &&
+          isValidDevice(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'deviceModel', 'manufacturer', 'androidVersion', 'sdkInt',
+            'fcmToken', 'accessEnabled', 'workerUrl', 'toolSwitches',
+            'lastSeenAt', 'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(deviceId);
+      }
+
+      // 2. Hashed agent API keys
+      // Key creation MUST happen through the Cloudflare Worker using a verified Firebase ID token.
+      // Owner client may read/list metadata and perform irreversible revocation only.
+      match /apiKeys/{keyId} {
+        allow get: if isOwner(userId) && isValidId(keyId);
+        allow list: if isOwner(userId);
+        allow create: if false;
+        allow delete: if false;
+
+        allow update: if isOwner(userId) &&
+          isValidId(keyId) &&
+          isValidApiKey(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().keyHash == existing().keyHash &&
+          incoming().keyPrefix == existing().keyPrefix &&
+          incoming().name == existing().name &&
+          incoming().allowedTools == existing().allowedTools &&
+          incoming().expiresAt == existing().expiresAt &&
+          existing().revoked == false &&
+          incoming().revoked == true &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['revoked', 'updatedAt']);
+      }
+
+      // 3. Dispatched MCP commands
+      // Created exclusively by the Cloudflare Worker service account.
+      // Owner's registered phone claims PENDING -> RUNNING once, then transitions to terminal state.
+      match /commands/{commandId} {
+        allow get: if isOwner(userId) && isValidId(commandId);
+        allow list: if isOwner(userId);
+        allow create: if false;
+        allow delete: if isOwner(userId) && isValidId(commandId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(commandId) &&
+          isValidCommand(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().deviceId == existing().deviceId &&
+          incoming().keyId == existing().keyId &&
+          incoming().keyName == existing().keyName &&
+          incoming().tool == existing().tool &&
+          incoming().args == existing().args &&
+          incoming().expiresAt == existing().expiresAt &&
+          incoming().createdAt == existing().createdAt &&
+          !isTerminalCommandStatus(existing().status) &&
+          (
+            // Action: Claim pending command once
+            (existing().status == 'PENDING' && incoming().status == 'RUNNING' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'claimedAt', 'updatedAt'])) ||
+            // Action: Pause for explicit user approval (Phase 2+)
+            (existing().status == 'RUNNING' && incoming().status == 'AWAITING_APPROVAL' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+            // Action: Resume approved command
+            (existing().status == 'AWAITING_APPROVAL' && incoming().status == 'RUNNING' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+            // Action: Complete / Fail / Deny / Expire / Cancel from non-terminal state
+            (isTerminalCommandStatus(incoming().status) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'errorCode', 'errorMessage', 'updatedAt']))
+          );
+      }
+
+      // 4. Ephemeral command results (deleted after delivery or 10-minute TTL)
+      match /commandResults/{commandId} {
+        allow get: if isOwner(userId) && isValidId(commandId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(commandId) &&
+          incoming().keys().hasAll(['userId', 'commandId', 'tool', 'ok', 'expiresAt', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'commandId', 'tool', 'ok', 'data', 'errorCode', 'errorMessage', 'expiresAt', 'createdAt']) &&
+          isValidCommandResult(incoming(), userId, commandId);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(commandId);
+      }
+
+      // 5. Append-only activity log (never stores keys or message contents)
+      match /activityLogs/{logId} {
+        allow get: if isOwner(userId) && isValidId(logId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(logId) &&
+          incoming().keys().hasAll(['userId', 'keyName', 'tool', 'outcome', 'detail', 'isoTimestamp', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'keyName', 'tool', 'outcome', 'detail', 'isoTimestamp', 'createdAt']) &&
+          isValidActivityLog(incoming(), userId);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(logId);
+      }
+
+      // 6. Explicit user approvals for sensitive MCP tools (60-second timeout -> auto-deny)
+      match /approvals/{approvalId} {
+        allow get: if isOwner(userId) && isValidId(approvalId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(approvalId) &&
+          incoming().keys().hasAll(['userId', 'commandId', 'keyId', 'keyName', 'tool', 'summary', 'details', 'status', 'expiresAt', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'commandId', 'keyId', 'keyName', 'tool', 'summary', 'details', 'status', 'expiresAt', 'createdAt', 'updatedAt']) &&
+          incoming().status == 'PENDING' &&
+          isValidApproval(incoming(), userId, approvalId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(approvalId) &&
+          isValidApproval(incoming(), userId, approvalId) &&
+          incoming().userId == existing().userId &&
+          incoming().commandId == existing().commandId &&
+          incoming().keyId == existing().keyId &&
+          incoming().keyName == existing().keyName &&
+          incoming().tool == existing().tool &&
+          incoming().summary == existing().summary &&
+          incoming().details == existing().details &&
+          incoming().expiresAt == existing().expiresAt &&
+          incoming().createdAt == existing().createdAt &&
+          existing().status == 'PENDING' &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'decidedAt', 'updatedAt']) &&
+          (
+            // Approve is only allowed before the 60-second expiry deadline (server clock)
+            (incoming().status == 'APPROVED' && request.time <= existing().expiresAt) ||
+            (incoming().status in ['DENIED', 'EXPIRED'])
+          );
+
+        allow delete: if isOwner(userId) && isValidId(approvalId);
+      }
+    }
+  }
+}

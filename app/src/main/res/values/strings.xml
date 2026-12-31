@@ -1,0 +1,101 @@
+<resources>
+    <string name="app_name">Phone MCP</string>
+    <string name="nav_home">Bridge</string>
+    <string name="nav_keys">Keys</string>
+    <string name="nav_activity">Activity</string>
+
+    <string name="auth_title">Phone MCP</string>
+    <string name="auth_subtitle">Connect your own apps and assistants directly to this phone.</string>
+    <string name="auth_cta">Sign in with Google</string>
+    <string name="auth_security_note">Private to your Google account • Encrypted in transit</string>
+    <string name="auth_error_prefix">Sign-in error: </string>
+
+    <string name="access_on">Connected</string>
+    <string name="access_off">Paused</string>
+    <string name="access_on_desc">Listening for requests from your active keys.</string>
+    <string name="access_off_desc">All incoming requests are blocked until you turn this on.</string>
+    <string name="notif_channel_name">Connection Status</string>
+    <string name="notif_channel_desc">Shown while Phone MCP is listening for requests.</string>
+    <string name="notif_title">Phone MCP is running</string>
+    <string name="notif_text">Enabled tools are available to your active keys.</string>
+    <string name="notif_text_location">Enabled tools (including location) are available.</string>
+    <string name="notif_action_stop">Stop</string>
+
+    <string name="permission_notif_title">Allow notifications</string>
+    <string name="permission_notif_rationale">Used to display the running status indicator and a quick Stop button.</string>
+    <string name="permission_grant">Continue</string>
+    <string name="permission_cancel">Cancel</string>
+
+    <string name="section_server">Server</string>
+    <string name="server_url_hint">https://your-worker.workers.dev</string>
+    <string name="server_url_save">Save</string>
+    <string name="server_url_copy">Copy MCP URL</string>
+    <string name="server_url_test">Check health</string>
+    <string name="server_url_copied">MCP URL copied</string>
+    <string name="server_url_missing">Add your server URL to create keys.</string>
+
+    <string name="section_tools">Tools</string>
+    <string name="tools_caption">Turn on only what you want accessible.</string>
+    <string name="tool_test_local">Check now</string>
+
+    <string name="section_keys">API Keys</string>
+    <string name="keys_subtitle">Create a separate key for each client you connect.</string>
+    <string name="keys_create">New key</string>
+    <string name="keys_empty_title">No keys yet</string>
+    <string name="keys_empty_desc">Create a key to connect a client to this phone. Keys are shown only once.</string>
+    <string name="keys_revoke">Revoke</string>
+    <string name="keys_revoked">Revoked</string>
+    <string name="keys_expired">Expired</string>
+    <string name="keys_active">Active</string>
+    <string name="keys_one_time_title">Copy your new key</string>
+    <string name="keys_one_time_warning">Save this key somewhere safe now—it won\'t be shown again.</string>
+    <string name="keys_copy_key">Copy key</string>
+    <string name="keys_done">Done</string>
+
+    <string name="section_activity">Activity</string>
+    <string name="activity_caption">Recent requests and outcomes. Keys and message text are never logged.</string>
+    <string name="activity_empty_title">No activity yet</string>
+    <string name="activity_empty_desc">Requests made to this phone will appear here.</string>
+    <string name="activity_clear">Clear log</string>
+    <string name="sign_out">Sign out</string>
+
+    <string name="stop_everything_title">Emergency stop</string>
+    <string name="stop_everything_button">Stop all &amp; revoke keys</string>
+    <string name="stop_everything_confirm_title">Stop all access?</string>
+    <string name="stop_everything_confirm_body">This pauses Phone MCP, cancels queued requests, and permanently revokes all active API keys.</string>
+
+    <string name="permission_contacts_title">Contacts access</string>
+    <string name="permission_contacts_rationale">Allows searching and reading contact details.</string>
+    <string name="permission_calendar_read_title">Calendar access</string>
+    <string name="permission_calendar_read_rationale">Allows listing events from your calendar.</string>
+    <string name="permission_calendar_write_title">Calendar write access</string>
+    <string name="permission_calendar_write_rationale">Allows reading and creating events in your calendar.</string>
+    <string name="permission_location_title">Location access</string>
+    <string name="permission_location_rationale">Allows fetching your current location while Phone MCP is running.</string>
+
+    <string name="notif_listener_label">Phone MCP Notifications</string>
+    <string name="permission_sms_read_title">SMS read access</string>
+    <string name="permission_sms_read_rationale">Allows reading and searching non-sensitive text messages. Verification codes are hidden.</string>
+    <string name="permission_sms_send_title">SMS &amp; SIM access</string>
+    <string name="permission_sms_send_rationale">Allows sending text messages and choosing a SIM slot on dual-SIM phones.</string>
+    <string name="permission_notif_listener_title">Notification access</string>
+    <string name="permission_notif_listener_rationale">Turn on notification access in Android Settings to read notifications from apps in your allow list.</string>
+    <string name="notif_allowlist_title">Notification allow list</string>
+    <string name="notif_allowlist_desc">Only selected apps can be read. One-time codes and banking alerts are hidden.</string>
+    <string name="notif_allowlist_open_settings">Settings</string>
+    <string name="notif_allowlist_add_app">Add app</string>
+    <string name="notif_allowlist_empty">No apps added yet.</string>
+
+    <string name="permission_call_log_title">Call log access</string>
+    <string name="permission_call_log_rationale">Allows reading recent call history. Audio is never recorded.</string>
+    <string name="permission_call_phone_title">Phone call access</string>
+    <string name="permission_call_phone_rationale">Allows placing phone calls directly from this device.</string>
+
+    <string name="saf_folders_title">Allowed folders</string>
+    <string name="saf_folders_desc">File tools can only read or change folders you choose below.</string>
+    <string name="saf_folders_add">Add folder</string>
+    <string name="saf_folders_empty">No folders selected yet.</string>
+
+    <string name="permission_camera_title">Camera access</string>
+    <string name="permission_camera_rationale">Allows capturing JPEG photos with the front or back camera.</string>
+</resources>

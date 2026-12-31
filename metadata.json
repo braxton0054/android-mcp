@@ -1,0 +1,6 @@
+{
+  "name": "Phone MCP",
+  "description": "Personal MCP server bridge letting AI agents interact with your Android phone via Cloudflare Worker, Firebase Auth, and Firestore.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

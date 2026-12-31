@@ -1,0 +1,17 @@
+name = "phone-mcp-worker"
+main = "src/index.ts"
+compatibility_date = "2025-02-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+FIREBASE_PROJECT_ID = "gen-lang-client-0911524708"
+FIRESTORE_DATABASE_ID = "ai-studio-android-phonemcp-2ff6d4de-38df-42cc-aa9b-bcaa4718efd8"
+# Optional: restrict key creation and MCP access strictly to your single Firebase Auth UID.
+OWNER_UID = ""
+# Keep polling comfortably within Cloudflare Workers Free subrequest limits (< 50 subrequests).
+DEFAULT_COMMAND_TIMEOUT_MS = "25000"
+
+# REQUIRED SECRETS (never commit or put in the Android app):
+#   wrangler secret put FIREBASE_SERVICE_ACCOUNT_JSON
+# OPTIONAL SECRET (additional pepper mixed before SHA-256 hashing agent API keys):
+#   wrangler secret put KEY_PEPPER
