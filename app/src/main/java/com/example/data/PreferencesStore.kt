@@ -19,6 +19,7 @@ class PreferencesStore(private val context: Context) {
     private val keyDeviceId = stringPreferencesKey("device_id")
     private val keyWorkerUrl = stringPreferencesKey("worker_url")
     private val keyLocationEnabled = booleanPreferencesKey("location_tool_enabled")
+    private val keyAccessEnabled = booleanPreferencesKey("access_enabled")
     private val keyAllowedNotifPackages = stringSetPreferencesKey("allowed_notification_packages")
     private val keySafFolderUris = stringSetPreferencesKey("saf_folder_uris")
 
@@ -45,6 +46,14 @@ class PreferencesStore(private val context: Context) {
 
     suspend fun isLocationToolEnabled(): Boolean {
         return context.phoneMcpDataStore.data.map { it[keyLocationEnabled] ?: false }.first()
+    }
+
+    suspend fun saveAccessEnabled(enabled: Boolean) {
+        context.phoneMcpDataStore.edit { prefs -> prefs[keyAccessEnabled] = enabled }
+    }
+
+    suspend fun isAccessEnabled(): Boolean {
+        return context.phoneMcpDataStore.data.map { it[keyAccessEnabled] ?: true }.first()
     }
 
     val allowedNotificationPackagesFlow: Flow<Set<String>> =

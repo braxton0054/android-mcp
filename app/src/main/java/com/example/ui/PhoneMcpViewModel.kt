@@ -130,8 +130,11 @@ class PhoneMcpViewModel(
                     if (state is UiState.Success && state.data != null) {
                         val locEnabled = state.data.toolSwitches[ToolCatalog.GET_LOCATION] == true
                         prefs.saveLocationToolEnabled(locEnabled)
+                        prefs.saveAccessEnabled(state.data.accessEnabled)
                         if (state.data.accessEnabled) {
                             McpAgentService.start(appContext, includeLocation = locEnabled)
+                        } else {
+                            McpAgentService.cancelScheduledRestart(appContext)
                         }
                     }
                 }
@@ -142,6 +145,7 @@ class PhoneMcpViewModel(
         val id = _deviceId.value ?: return
         viewModelScope.launch {
             _isBusy.value = true
+            prefs.saveAccessEnabled(enabled)
             repository.updateAccessEnabled(id, enabled)
                 .onSuccess {
                     if (enabled) {
@@ -308,6 +312,7 @@ class PhoneMcpViewModel(
         val id = _deviceId.value ?: return
         viewModelScope.launch {
             _isBusy.value = true
+            prefs.saveAccessEnabled(false)
             McpAgentService.stop(appContext)
             repository.stopEverything(id, workerUrl, workerClient)
                 .onSuccess { summary ->

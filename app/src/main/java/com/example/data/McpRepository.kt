@@ -162,7 +162,7 @@ class McpRepository(
                     put("manufacturer", Build.MANUFACTURER.take(80).ifBlank { "Unknown" })
                     put("androidVersion", Build.VERSION.RELEASE.take(40).ifBlank { "Unknown" })
                     put("sdkInt", Build.VERSION.SDK_INT.toLong())
-                    put("accessEnabled", false)
+                    put("accessEnabled", true)
                     put("toolSwitches", ToolCatalog.defaultSwitches())
                     if (cachedWorkerUrl.isNotBlank()) put("workerUrl", cachedWorkerUrl.take(300))
                     if (!fcmToken.isNullOrBlank()) put("fcmToken", fcmToken.take(512))
@@ -288,6 +288,22 @@ class McpRepository(
                     "updatedAt" to FieldValue.serverTimestamp(),
                 )
             ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun touchLastSeen(deviceId: String): Result<Unit> {
+        var path = "users/unauthenticated/devices/$deviceId"
+        return try {
+            val uid = requireUserId()
+            val ref = deviceDoc(uid, deviceId)
+            path = ref.path
+            ref.update("lastSeenAt", FieldValue.serverTimestamp()).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

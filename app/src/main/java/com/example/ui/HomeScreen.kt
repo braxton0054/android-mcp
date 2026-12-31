@@ -4,8 +4,11 @@ import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
@@ -28,6 +31,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BatteryAlert
+import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.CameraAlt
@@ -63,6 +68,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,6 +85,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.R
 import com.example.data.DeviceRegistration
 import com.example.data.ToolCatalog
@@ -123,6 +132,20 @@ fun HomeScreen(
     var showStopEverythingDialog by remember { mutableStateOf(false) }
     var pendingPermissionTool by remember { mutableStateOf<ToolDescriptor?>(null) }
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var batteryUnrestricted by remember {
+        mutableStateOf(isIgnoringBatteryOptimizations(context))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                batteryUnrestricted = isIgnoringBatteryOptimizations(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -164,7 +187,7 @@ fun HomeScreen(
     }
 
     val heroAccent by animateColorAsState(
-        targetValue = if (accessEnabled) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline,
+        targetValue = if (accessEnabled) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
         label = "hero_accent",
     )
 
@@ -289,6 +312,46 @@ fun HomeScreen(
                             InlineMetric("Active keys", activeKeysCount.toString(), MaterialTheme.colorScheme.primary)
                             InlineMetric("Tools on", "$enabledToolsCount / ${ToolCatalog.allTools.size}", MaterialTheme.colorScheme.secondary)
                             InlineMetric("Push", if (fcmReady) "Ready" else "Pending", if (fcmReady) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary)
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(
+                                    imageVector = if (batteryUnrestricted) Icons.Outlined.BatteryChargingFull else Icons.Outlined.BatteryAlert,
+                                    contentDescription = null,
+                                    tint = if (batteryUnrestricted) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = if (batteryUnrestricted) {
+                                        "Always running • Battery unrestricted"
+                                    } else {
+                                        "Battery optimization may pause service"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (batteryUnrestricted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.tertiary,
+                                )
+                            }
+                            if (!batteryUnrestricted) {
+                                TextButton(
+                                    onClick = { openBatterySettings(context) },
+                                    modifier = Modifier.testTag("battery_settings_button"),
+                                ) {
+                                    Text("Fix")
+                                }
+                            }
                         }
                     }
                 }
@@ -511,7 +574,7 @@ fun HomeScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Account ID",
+                                text = "Account ID (internal only, not used in MCP headers)",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -824,4 +887,25 @@ private fun hasToolPermissions(context: Context, tool: ToolDescriptor): Boolean 
 fun copyToClipboard(context: Context, label: String, text: String) {
     val cm = context.getSystemService(ClipboardManager::class.java)
     cm?.setPrimaryClip(ClipData.newPlainText(label, text))
+}
+
+private fun isIgnoringBatteryOptimizations(context: Context): Boolean {
+    val pm = context.getSystemService(PowerManager::class.java) ?: return false
+    return pm.isIgnoringBatteryOptimizations(context.packageName)
+}
+
+private fun openBatterySettings(context: Context) {
+    val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+    }
+    try {
+        context.startActivity(intent)
+    } catch (_: Exception) {
+        context.startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = android.net.Uri.fromParts("package", context.packageName, null)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+        )
+    }
 }

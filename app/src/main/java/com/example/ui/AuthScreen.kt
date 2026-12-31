@@ -103,7 +103,7 @@ fun AuthScreen(
                 tonalElevation = 6.dp,
             ) {
                 Image(
-                    painter = painterResource(R.drawable.phone_mcp_icon_1798398070304),
+                    painter = painterResource(R.drawable.phone_mcp_logo_red_v2_1798709245843),
                     contentDescription = stringResource(R.string.app_name),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
