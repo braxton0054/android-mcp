@@ -173,6 +173,7 @@ private fun AuthenticatedShell(
     val localDeviceStatus by viewModel.localDeviceStatus.collectAsStateWithLifecycle()
     val allowedNotificationPackages by viewModel.allowedNotificationPackages.collectAsStateWithLifecycle()
     val safFolderUris by viewModel.safFolderUris.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
 
     var currentTab by rememberSaveable { mutableStateOf(AppTab.HOME) }
 
@@ -310,8 +311,12 @@ private fun AuthenticatedShell(
                             localDeviceStatus = localDeviceStatus,
                             allowedNotificationPackages = allowedNotificationPackages,
                             safFolderUris = safFolderUris,
+                            updateState = updateState,
                             isBusy = isBusy,
                             onToggleAccess = viewModel::setAccessEnabled,
+                            onCheckForUpdate = viewModel::checkForUpdate,
+                            onDownloadUpdate = viewModel::downloadUpdate,
+                            onUpdateInstallerLaunched = viewModel::onUpdateInstallerLaunched,
                             onSaveWorkerUrl = viewModel::saveWorkerUrl,
                             onPingHealth = viewModel::pingWorkerHealth,
                             onToggleTool = viewModel::setToolEnabled,

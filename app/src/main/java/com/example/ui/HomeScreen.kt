@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
@@ -57,7 +58,9 @@ import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -88,6 +91,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.DeviceRegistration
 import com.example.data.ToolCatalog
@@ -95,6 +99,10 @@ import com.example.data.ToolCategory
 import com.example.data.ToolDescriptor
 import com.example.data.UiState
 import com.example.service.McpNotificationListenerService
+import com.example.update.AppUpdater
+import com.example.update.UpdateInfo
+import com.example.update.UpdateUiState
+import java.io.File
 
 @Composable
 fun HomeScreen(
@@ -105,8 +113,12 @@ fun HomeScreen(
     localDeviceStatus: Map<String, Any>?,
     allowedNotificationPackages: Set<String>,
     safFolderUris: Set<String>,
+    updateState: UpdateUiState,
     isBusy: Boolean,
     onToggleAccess: (Boolean) -> Unit,
+    onCheckForUpdate: () -> Unit,
+    onDownloadUpdate: () -> Unit,
+    onUpdateInstallerLaunched: (UpdateInfo) -> Unit,
     onSaveWorkerUrl: (String) -> Unit,
     onPingHealth: (String) -> Unit,
     onToggleTool: (String, Boolean) -> Unit,
@@ -126,6 +138,12 @@ fun HomeScreen(
     val storedWorkerUrl = device?.workerUrl.orEmpty()
     val fcmReady = !device?.fcmToken.isNullOrBlank()
     val enabledToolsCount = ToolCatalog.allTools.count { device?.toolSwitches?.get(it.name) == true }
+    val pendingUpdateInfo = when (updateState) {
+        is UpdateUiState.Available -> updateState.info
+        is UpdateUiState.Downloading -> updateState.info
+        is UpdateUiState.ReadyToInstall -> updateState.info
+        else -> null
+    }
 
     var urlDraft by remember(storedWorkerUrl) { mutableStateOf(storedWorkerUrl) }
     var showNotifRationale by remember { mutableStateOf(false) }
@@ -178,6 +196,43 @@ fun HomeScreen(
                 onCopiedNotice("Permission denied — ${tool.displayName} stayed off.")
             }
         }
+    }
+
+    var pendingUpdateApk by remember { mutableStateOf<File?>(null) }
+    val unknownSourcesLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) {
+        val apk = pendingUpdateApk
+        pendingUpdateApk = null
+        if (apk != null && AppUpdater.canInstallPackages(context)) {
+            if (!AppUpdater.installApk(context, apk)) {
+                onCopiedNotice("Could not open the installer.")
+            }
+        } else if (apk != null) {
+            onCopiedNotice("Allow install unknown apps, then tap Update again.")
+        }
+    }
+
+    LaunchedEffect(updateState) {
+        val ready = updateState as? UpdateUiState.ReadyToInstall ?: return@LaunchedEffect
+        if (AppUpdater.canInstallPackages(context)) {
+            if (!AppUpdater.installApk(context, ready.apkFile)) {
+                onCopiedNotice("Could not open the installer.")
+            }
+        } else {
+            pendingUpdateApk = ready.apkFile
+            try {
+                unknownSourcesLauncher.launch(
+                    Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:${context.packageName}"),
+                    )
+                )
+            } catch (_: Exception) {
+                onCopiedNotice("Allow install unknown apps in Settings, then tap Update again.")
+            }
+        }
+        onUpdateInstallerLaunched(ready.info)
     }
 
     LaunchedEffect(storedWorkerUrl) {
@@ -350,6 +405,113 @@ fun HomeScreen(
                                     modifier = Modifier.testTag("battery_settings_button"),
                                 ) {
                                     Text("Fix")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // App update card (shown only when a newer build is available)
+            if (pendingUpdateInfo != null) {
+                item {
+                    val downloading = updateState as? UpdateUiState.Downloading
+                    val versionLabel = pendingUpdateInfo.versionName.ifBlank {
+                        pendingUpdateInfo.versionCode.toString()
+                    }
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                        ),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Download,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Update available",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = if (downloading != null) {
+                                            "Downloading v$versionLabel…"
+                                        } else {
+                                            "Version $versionLabel is ready to install."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            when (updateState) {
+                                is UpdateUiState.Downloading -> {
+                                    val progress = updateState.progress
+                                    if (progress != null) {
+                                        LinearProgressIndicator(
+                                            progress = { progress / 100f },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(
+                                            text = "$progress%",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    } else {
+                                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                    }
+                                }
+
+                                is UpdateUiState.ReadyToInstall -> {
+                                    Text(
+                                        text = "Opening installer…",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+
+                                else -> {
+                                    Button(
+                                        onClick = onDownloadUpdate,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp)
+                                            .testTag("update_download_button"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Download,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text("Update now")
+                                    }
                                 }
                             }
                         }
@@ -556,6 +718,86 @@ fun HomeScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(stringResource(R.string.stop_everything_button))
+                }
+            }
+
+            // App version + update check
+            item {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "App version",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        when (updateState) {
+                            is UpdateUiState.Checking,
+                            is UpdateUiState.Downloading -> {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            }
+
+                            is UpdateUiState.Failed -> {
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        text = updateState.message,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    TextButton(onClick = onCheckForUpdate) {
+                                        Text("Retry")
+                                    }
+                                }
+                            }
+
+                            else -> {
+                                val label = when (updateState) {
+                                    is UpdateUiState.UpToDate -> "Up to date"
+                                    is UpdateUiState.Available -> "Update available"
+                                    else -> "Check for updates"
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        if (updateState is UpdateUiState.Available) {
+                                            onDownloadUpdate()
+                                        } else {
+                                            onCheckForUpdate()
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                                    modifier = Modifier
+                                        .height(40.dp)
+                                        .testTag("check_update_button"),
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

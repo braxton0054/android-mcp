@@ -15,6 +15,9 @@ import com.example.data.ToolCatalog
 import com.example.data.UiState
 import com.example.data.WorkerApiClient
 import com.example.service.McpAgentService
+import com.example.update.AppUpdater
+import com.example.update.UpdateInfo
+import com.example.update.UpdateUiState
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.CancellationException
@@ -56,6 +59,9 @@ class PhoneMcpViewModel(
 
     private val _localDeviceStatus = MutableStateFlow<Map<String, Any>?>(null)
     val localDeviceStatus: StateFlow<Map<String, Any>?> = _localDeviceStatus.asStateFlow()
+
+    private val _updateState = MutableStateFlow<UpdateUiState>(UpdateUiState.Idle)
+    val updateState: StateFlow<UpdateUiState> = _updateState.asStateFlow()
 
     val keysState: StateFlow<UiState<List<ApiKeyRecord>>> = repository.observeApiKeys(currentUserId)
         .map<List<ApiKeyRecord>, UiState<List<ApiKeyRecord>>> { UiState.Success(it) }
@@ -115,6 +121,8 @@ class PhoneMcpViewModel(
                 .onFailure { err ->
                     _toastMessage.value = "Sync failed: ${err.message}"
                 }
+
+            launch { refreshUpdateState(silent = true) }
 
             repository.observeDevice(currentUserId, id)
                 .map<DeviceRegistration?, UiState<DeviceRegistration?>> { UiState.Success(it) }
@@ -356,6 +364,52 @@ class PhoneMcpViewModel(
         viewModelScope.launch {
             prefs.removeSafFolderUri(uriString)
             _toastMessage.value = "Removed folder"
+        }
+    }
+
+    fun checkForUpdate() {
+        if (_updateState.value is UpdateUiState.Downloading) return
+        viewModelScope.launch {
+            refreshUpdateState(silent = false)
+        }
+    }
+
+    private suspend fun refreshUpdateState(silent: Boolean) {
+        _updateState.value = UpdateUiState.Checking
+        AppUpdater.checkForUpdate()
+            .onSuccess { info ->
+                _updateState.value = if (info != null) {
+                    UpdateUiState.Available(info)
+                } else {
+                    UpdateUiState.UpToDate
+                }
+            }
+            .onFailure { err ->
+                _updateState.value = if (silent) {
+                    UpdateUiState.Idle
+                } else {
+                    UpdateUiState.Failed(err.message ?: "Could not check for updates")
+                }
+            }
+    }
+
+    fun downloadUpdate() {
+        val info = (_updateState.value as? UpdateUiState.Available)?.info ?: return
+        viewModelScope.launch {
+            _updateState.value = UpdateUiState.Downloading(info, null)
+            AppUpdater.downloadApk(appContext, info) { percent ->
+                _updateState.value = UpdateUiState.Downloading(info, percent)
+            }.onSuccess { file ->
+                _updateState.value = UpdateUiState.ReadyToInstall(info, file)
+            }.onFailure { err ->
+                _updateState.value = UpdateUiState.Failed(err.message ?: "Update download failed")
+            }
+        }
+    }
+
+    fun onUpdateInstallerLaunched(info: UpdateInfo) {
+        if (_updateState.value is UpdateUiState.ReadyToInstall) {
+            _updateState.value = UpdateUiState.Available(info)
         }
     }
 

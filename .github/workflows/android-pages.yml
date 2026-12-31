@@ -37,17 +37,16 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
           "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0" "platform-tools"
 
-      - name: Generate debug keystore
-        run: |
-          keytool -genkeypair -v -keystore debug.keystore \
-            -storepass android -alias androiddebugkey -keypass android \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
-
       - name: Build debug APK
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: 1.0.${{ github.run_number }}
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+          ./gradlew :app:assembleDebug \
+            -PappVersionCode="$VERSION_CODE" \
+            -PappVersionName="$VERSION_NAME" \
+            --no-daemon --stacktrace
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -56,9 +55,27 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Prepare GitHub Pages site
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: 1.0.${{ github.run_number }}
+          GITHUB_SHA: ${{ github.sha }}
         run: |
           mkdir -p _site
           cp app/build/outputs/apk/debug/app-debug.apk _site/phone-mcp-debug.apk
+          APK_SHA="$(sha256sum _site/phone-mcp-debug.apk | awk '{print $1}')"
+          APK_SIZE="$(stat -c%s _site/phone-mcp-debug.apk)"
+          BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          cat > _site/update.json <<JSON
+          {
+            "versionCode": ${VERSION_CODE},
+            "versionName": "${VERSION_NAME}",
+            "apkUrl": "https://braxton0054.github.io/android-mcp/phone-mcp-debug.apk",
+            "sha256": "${APK_SHA}",
+            "sizeBytes": ${APK_SIZE},
+            "commit": "${GITHUB_SHA}",
+            "builtAt": "${BUILT_AT}"
+          }
+          JSON
           cat > _site/index.html <<'HTML'
           <!doctype html>
           <html lang="en">
@@ -80,7 +97,7 @@ jobs:
           <body>
             <main>
               <h1>Phone MCP</h1>
-              <p>Download the latest automatically built Android debug APK.</p>
+              <p>Download the latest Android APK, or use the Update button inside the app to update automatically.</p>
               <a class="button" href="./phone-mcp-debug.apk" download>Download APK</a>
               <code>Worker: https://phone-mcp-worker.phonemcp-0fb4b9.workers.dev</code>
             </main>
